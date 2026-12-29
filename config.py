@@ -343,11 +343,11 @@ def parse_push_obj(obj):
                         None,
                         "Server酱³ SendKey 格式不正确（应形如 sctp{uid}t...）",
                     )
-            elif not re.fullmatch(r"SCT\S+", token, re.IGNORECASE):
+            elif not re.fullmatch(r"[A-Za-z0-9_-]{8,}", token):
                 return (
                     "invalid",
                     None,
-                    "Server酱 SendKey 格式不正确（应为 SCT 开头 Turbo、scx-{uid}-... 开头 Max，或 sctp{uid}t... 开头 Server酱³）",
+                    "Server酱 SendKey 格式不正确（应为 Turbo SendKey、scx-{uid}-... 开头 Max，或 sctp{uid}t... 开头 Server酱³）",
                 )
         chat_raw = obj.get("chat_id")
         if isinstance(chat_raw, str):
