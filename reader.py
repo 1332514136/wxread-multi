@@ -125,6 +125,14 @@ def refresh_cookie(cfg, strict=True):
     return False
 
 
+def maybe_refresh_cookie(cfg, strict=True):
+    """新版网页 curl 带 x-wrpa-0 时其签名绑定当前 wr_skey，刷新会令原样重放失效。"""
+    if cfg.raw_post_data and 'x-wrpa-0' in cfg.headers:
+        logging.info("检测到静态 x-wrpa-0 请求，跳过 cookie 刷新（失效需重新抓包）。")
+        return False
+    return refresh_cookie(cfg, strict=strict)
+
+
 def acquire_today_seconds(cfg):
     """查询今日阅读时长，失败时抛出 AccountError（由 run_reading 决定是否降级）"""
     try:
@@ -171,7 +179,7 @@ def run_reading(cfg, refresh_print=None):
             return None
 
     # renewal 失败不等于当前阅读会话已失效；启动时刷新失败也继续尝试阅读。
-    refresh_cookie(cfg, strict=False)
+    maybe_refresh_cookie(cfg, strict=False)
 
     target_seconds = cfg.daily_target * 60
     today_seconds = None
@@ -258,11 +266,18 @@ def run_reading(cfg, refresh_print=None):
             f"阅读进度: 第 {index}/{planned_rounds} 次，已完成 {(index - 1) * 0.5:.1f} 分钟"
         )
         try:
+            # 新版网页 curl 带 x-wrpa-0，其签名绑定原始请求体；重算 ts/rn/sg/s 会返回 {}。
+            # 检测到该请求头时原样重放 curl 的 body，其余补差 / 校准逻辑不变。
+            body = (
+                cfg.raw_post_data
+                if cfg.raw_post_data and 'x-wrpa-0' in cfg.headers
+                else json.dumps(payload, separators=(',', ':'))
+            )
             response = requests.post(
                 READ_URL,
                 headers=cfg.headers,
                 cookies=cfg.cookies,
-                data=json.dumps(payload, separators=(',', ':')),
+                data=body,
                 timeout=REQUEST_TIMEOUT,
             )
         except requests.RequestException as exc:
@@ -380,7 +395,7 @@ def run_reading(cfg, refresh_print=None):
                         f"（{detail}），终止运行。"
                     )
 
-            refresh_cookie(cfg)
+            maybe_refresh_cookie(cfg)
 
     done_rounds = index - 1
     final_today = None

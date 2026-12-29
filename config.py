@@ -69,6 +69,7 @@ class AccountConfig:
     api_key: str = ""
     pin_book: bool = BUILTIN_PIN_BOOK
     pin_data: dict = field(default_factory=dict)
+    raw_post_data: str = ""
     push: PushConfig = field(default_factory=PushConfig)
     warnings: list = field(default_factory=list)
     error: str = ""
@@ -174,6 +175,20 @@ def convert(curl_command):
 
 # read 请求 body 中与“哪本书、哪一章、设备标识”相关的字段
 CURL_BODY_FIELDS = ('appId', 'b', 'c', 'ci', 'co', 'sm', 'pr', 'ps', 'pc')
+
+
+def extract_curl_raw_body(curl_command):
+    """提取 curl --data-raw 的原始请求体字符串（不做重序列化，供 x-wrpa-0 原样重放）。"""
+    if not curl_command:
+        return ""
+    try:
+        tokens = shlex.split(curl_command)
+    except ValueError:
+        return ""
+    for index, token in enumerate(tokens):
+        if token in ("--data-raw", "--data", "--data-binary", "-d") and index + 1 < len(tokens):
+            return tokens[index + 1]
+    return ""
 
 
 def extract_curl_body(curl_command):
@@ -405,6 +420,7 @@ def _parse_account(name, raw_account, defaults, default_push, warnings):
         cfg.headers = headers_parsed
         cfg.cookies = cookies_parsed
         cfg.pin_data = _extract_pin_data(body)
+        cfg.raw_post_data = extract_curl_raw_body(curl)
 
         if not cfg.error:
             if not cookies_parsed:
